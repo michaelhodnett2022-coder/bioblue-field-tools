@@ -967,7 +967,7 @@ async function checkDraftStates(clientFolderId, clientId, neededTypes) {
   return result;
 }
 
-// v1.2: Clients = still onboarding, BioBlue Audits = complete. Once a folder in
+// v1.2: Clients Waiting to Onboard (v1.3 name) = still onboarding, BioBlue Audits = complete. Once a folder in
 // Clients holds the submitted Client, Admin and Audit (bulk or packaged) PDFs it
 // moves across and gets its full name. Same rule as the Tracker. Drafts end .DRAFT.pdf.
 async function fileIfComplete(folderId, files, auditsId, rec) {
@@ -975,7 +975,7 @@ async function fileIfComplete(folderId, files, auditsId, rec) {
   if (!(has('.client.pdf') && has('.admin.pdf') && (has('.audit.pdf') || has('.packaged.pdf')))) return;
   const api = 'https://www.googleapis.com/drive/v3/files', auth = { Authorization: `Bearer ${gdriveToken}` };
   try {
-    const cr = await fetch(`${api}?q=${encodeURIComponent("name='Clients' and 'root' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id)`, { headers: auth });
+    const cr = await fetch(`${api}?q=${encodeURIComponent("name='Clients Waiting to Onboard' and 'root' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id)`, { headers: auth });
     const mr = await fetch(`${api}/${folderId}?fields=name,parents`, { headers: auth });
     if (!cr.ok || !mr.ok) return;
     const home = ((await cr.json()).files || [])[0], meta = await mr.json();

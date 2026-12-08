@@ -967,6 +967,29 @@ async function checkDraftStates(clientFolderId, clientId, neededTypes) {
   return result;
 }
 
+// v1.2: Clients = still onboarding, BioBlue Audits = complete. Once a folder in
+// Clients holds the submitted Client, Admin and Audit (bulk or packaged) PDFs it
+// moves across and gets its full name. Same rule as the Tracker. Drafts end .DRAFT.pdf.
+async function fileIfComplete(folderId, files, auditsId, rec) {
+  const has = end => files.some(f => f.endsWith(end));
+  if (!(has('.client.pdf') && has('.admin.pdf') && (has('.audit.pdf') || has('.packaged.pdf')))) return;
+  const api = 'https://www.googleapis.com/drive/v3/files', auth = { Authorization: `Bearer ${gdriveToken}` };
+  try {
+    const cr = await fetch(`${api}?q=${encodeURIComponent("name='Clients' and 'root' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id)`, { headers: auth });
+    const mr = await fetch(`${api}/${folderId}?fields=name,parents`, { headers: auth });
+    if (!cr.ok || !mr.ok) return;
+    const home = ((await cr.json()).files || [])[0], meta = await mr.json();
+    if (!home || !(meta.parents || []).includes(home.id)) return;   // only ever moves a folder out of Clients
+    const full = /\([^()]+, [A-Z]{2,3}\)\s*$/;
+    const name = full.test(rec.site) ? rec.site : full.test(meta.name) ? meta.name
+      : rec.suburb && rec.state ? `${rec.site || rec.entity || meta.name} (${rec.suburb}, ${rec.state})` : meta.name;
+    const mv = await fetch(`${api}/${folderId}?addParents=${auditsId}&removeParents=${home.id}&fields=id`, {
+      method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ name })
+    });
+    if (mv.ok) setStatus(`✅ Onboarding complete — ${rec.entity || name} moved to BioBlue Audits`);
+  } catch (e) { console.warn('Move to BioBlue Audits skipped:', e.message); }   // the Tracker retries on its next load
+}
+
 async function checkFolderStatus(clientId) {
   if (!tokenLive() || !clientId) return;
   try {
@@ -1004,6 +1027,9 @@ async function checkFolderStatus(clientId) {
     );
     const ld = await lr.json();
     const files = (ld.files || []).map(f => f.name.toLowerCase());
+
+    const recVal = col => String(row[hdrs.indexOf(col)] || '').trim();
+    fileIfComplete(folderId, files, rootId, { site: recVal('Site Name'), entity: recVal('Billing Entity'), suburb: recVal('Suburb'), state: recVal('State') });
 
     // Check which forms are present
     const hasProspect = files.some(f => f.includes('prospect') || f.endsWith('.client.pdf'));
